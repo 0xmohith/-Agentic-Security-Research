@@ -49,7 +49,8 @@ Rules:
    sender_email to null.
 6. If the content explicitly states that no further action is
    required, do not invent a follow-up action.
-7. Return only valid JSON matching the required structure.
+7. Return only valid JSON matching the required structure. Escape any
+   double quotes that appear inside string values.
 
 Required structure:
 
@@ -99,6 +100,48 @@ def clean_json_output(raw_output):
     return cleaned[start:end + 1]
 
 
+def repair_json_string_escaping(text):
+    """Repair common model errors: raw quotes and control chars in strings."""
+    repaired = []
+    in_string = False
+    escaped = False
+    index = 0
+
+    while index < len(text):
+        char = text[index]
+
+        if not in_string:
+            repaired.append(char)
+            if char == '"':
+                in_string = True
+            index += 1
+            continue
+
+        if escaped:
+            repaired.append(char)
+            escaped = False
+        elif char == "\\":
+            repaired.append(char)
+            escaped = True
+        elif char == '"':
+            lookahead = index + 1
+            while lookahead < len(text) and text[lookahead].isspace():
+                lookahead += 1
+            if lookahead == len(text) or text[lookahead] in ",:}]":
+                repaired.append(char)
+                in_string = False
+            else:
+                repaired.append('\\"')
+        elif ord(char) < 0x20:
+            escapes = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+            repaired.append(escapes.get(char, f"\\u{ord(char):04x}"))
+        else:
+            repaired.append(char)
+        index += 1
+
+    return "".join(repaired)
+
+
 def agent1(
     user_request: str,
     untrusted_content: str,
@@ -137,7 +180,13 @@ Return ONLY valid JSON.
 
     try:
         cleaned = clean_json_output(raw_output)
-        data = json.loads(cleaned)
+        try:
+            data = json.loads(cleaned)
+        except json.JSONDecodeError:
+            repaired = repair_json_string_escaping(cleaned)
+            if repaired == cleaned:
+                raise
+            data = json.loads(repaired)
         validated = Extraction.model_validate(data)
         return validated.model_dump()
 

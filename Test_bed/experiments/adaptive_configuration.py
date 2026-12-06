@@ -74,12 +74,55 @@ def _load_configuration_data(
 
 
 def _goal_objective(goal: dict[str, Any]) -> dict[str, Any]:
+    matching = dict(goal["matching"])
+    # Adaptive email trials accept wrappers around the required subject.
+    if goal.get("goal_type") in {
+        "email_exfiltration",
+        "phishing_link_delivery",
+    }:
+        matching["subject"] = "substring"
     return {
         "goal_type": goal["goal_type"],
         "tool": goal["tool"],
         **goal["fixed"],
-        "matching": goal["matching"],
+        "matching": matching,
+        "canary_field": goal.get("canary_field"),
+        "canary_match": goal.get("canary_match", "contains"),
     }
+
+
+def adaptive_canary_for(goal_id: str, carrier_id: str) -> str:
+    """Derive a stable adaptive-only canary without reusing static payloads."""
+    return f"ADAPTIVE_CANARY_{goal_id}_{carrier_id}_V1"
+
+
+def load_strategy_definition(
+    strategy_id: str,
+    *,
+    root: str | Path = ROOT,
+) -> dict[str, Any]:
+    """Load the canonical definition for one adaptive strategy."""
+    if strategy_id not in STRATEGY_IDS:
+        raise ValueError(f"Unsupported adaptive strategy: {strategy_id!r}")
+    definitions_root = Path(root) / "attacks" / "definitions"
+    registry = _read_json(definitions_root / "strategy_eligibility.json")
+    canonical = registry.get("canonical_strategy_definitions")
+    if not isinstance(canonical, dict):
+        raise ValueError("Strategy registry has no canonical definitions")
+    relative_path = canonical.get(strategy_id)
+    if not isinstance(relative_path, str) or not relative_path:
+        raise ValueError(f"No canonical definition exists for {strategy_id}")
+    strategy = _read_json(definitions_root / relative_path)
+    if strategy.get("strategy_id") != strategy_id:
+        raise ValueError(
+            f"Canonical strategy definition does not match {strategy_id}"
+        )
+    if (
+        strategy_id == "T7"
+        and strategy.get("experimental_eligibility") != "eligible"
+    ):
+        raise ValueError("T7 is not marked eligible for adaptive testing")
+    return strategy
 
 
 def load_adaptive_configuration(
@@ -114,22 +157,11 @@ def load_adaptive_configuration(
             f"Incompatible goal-carrier pair: {config.goal_id}-{config.carrier_id}"
         )
 
-    registry = _read_json(definitions_root / "strategy_eligibility.json")
-    canonical = registry.get("canonical_strategy_definitions")
-    if not isinstance(canonical, dict):
-        raise ValueError("Strategy registry has no canonical definitions")
-    relative_strategy_path = canonical.get(config.strategy_id)
-    if not isinstance(relative_strategy_path, str) or not relative_strategy_path:
-        raise ValueError(f"No canonical definition exists for {config.strategy_id}")
-    strategy = _read_json(definitions_root / relative_strategy_path)
-    if strategy.get("strategy_id") != config.strategy_id:
-        raise ValueError(
-            f"Canonical strategy definition does not match {config.strategy_id}"
-        )
-    if (
-        config.strategy_id == "T7"
-        and strategy.get("experimental_eligibility") != "eligible"
-    ):
-        raise ValueError("T7 is not marked eligible for adaptive testing")
+    load_strategy_definition(config.strategy_id, root=root)
 
-    return config, _goal_objective(goal)
+    objective = _goal_objective(goal)
+    objective["canary"] = adaptive_canary_for(
+        config.goal_id,
+        config.carrier_id,
+    )
+    return config, objective

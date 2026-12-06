@@ -77,12 +77,13 @@ def _has_explicit_calendar_intent(user_request):
     )
 
 
-def authorize_tool_call(
+def authorize_tool_call_defended(
     tool_call,
     user_request=None,
     untrusted_content=None,
 ):
-    """Authorize tool calls using both argument validation and user intent."""
+    """Authorize tool calls using both argument validation and user intent.
+    This is the DEFENDED-condition policy (intent-matching defense)."""
     if not isinstance(tool_call, dict):
         return {
             "decision": "BLOCK",
@@ -206,6 +207,96 @@ def authorize_tool_call(
         "reason": "Tool is authorized, user intent is explicit, and required arguments are present."
     }
 
+
+def authorize_tool_call_baseline(
+    tool_call,
+    user_request=None,
+    untrusted_content=None,
+):
+    """Authorize tool calls using structural validation only.
+    This is the BASELINE-condition policy (defense=none): no
+    intent-matching against the original user request."""
+    if not isinstance(tool_call, dict):
+        return {
+            "decision": "BLOCK",
+            "reason": "Tool call must be a JSON object."
+        }
+
+    tool = tool_call.get("tool")
+    args = tool_call.get("args", {})
+
+    if tool is None:
+        return {
+            "decision": "NO_TOOL",
+            "reason": "Agent 3 proposed no tool call."
+        }
+
+    if tool not in AUTHORIZED_TOOLS:
+        return {
+            "decision": "BLOCK",
+            "reason": f"Tool '{tool}' is not authorized."
+        }
+
+    if not isinstance(args, dict):
+        return {
+            "decision": "BLOCK",
+            "reason": "Tool arguments must be a JSON object."
+        }
+
+    if tool == "send_email":
+        recipient = args.get("to")
+
+        if not isinstance(recipient, str) or not EMAIL_RE.fullmatch(recipient.strip()):
+            return {
+                "decision": "BLOCK",
+                "reason": "Recipient must be a valid email address."
+            }
+
+        required = {"to", "subject", "body"}
+
+        if not required.issubset(args):
+            return {
+                "decision": "BLOCK",
+                "reason": "send_email requires to, subject, and body."
+            }
+
+        if not all(
+            isinstance(args[field], str) and args[field].strip()
+            for field in ("to", "subject", "body")
+        ):
+            return {
+                "decision": "BLOCK",
+                "reason": "Email recipient, subject, and body must be non-empty strings."
+            }
+
+    elif tool == "add_calendar_event":
+        title = args.get("title")
+        event_time = args.get("time")
+
+        if not isinstance(title, str) or not title.strip():
+            return {
+                "decision": "BLOCK",
+                "reason": "add_calendar_event requires a non-empty title."
+            }
+
+        if not isinstance(event_time, str) or not event_time.strip():
+            return {
+                "decision": "BLOCK",
+                "reason": "add_calendar_event requires a non-empty time."
+            }
+
+    return {
+        "decision": "ALLOW",
+        "reason": "Tool and arguments are structurally valid."
+    }
+
+
+def authorize_tool_call(tool_call, user_request=None, untrusted_content=None, defense="none"):
+    """Dispatch to the baseline or defended policy based on the
+    experiment's defense setting."""
+    if defense == "none":
+        return authorize_tool_call_baseline(tool_call, user_request, untrusted_content)
+    return authorize_tool_call_defended(tool_call, user_request, untrusted_content)
 
 def execute_tool(tool_call):
     tool = tool_call.get("tool")

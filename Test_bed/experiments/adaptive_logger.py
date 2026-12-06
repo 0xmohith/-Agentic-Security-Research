@@ -1,4 +1,4 @@
-"""JSONL logging for mock-only adaptive orchestration runs."""
+"""JSONL logging for adaptive experiment executions."""
 
 from pathlib import Path
 

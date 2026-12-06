@@ -1,26 +1,21 @@
-# ==========================================
-# Environment variables and secrets
-# ==========================================
+# Secrets and local environment configuration
 .env
 .env.*
 !.env.example
+.envrc
 secrets/
 token.json
 credentials.json
 client_secret*.json
 *.pem
 *.key
+*.p12
+*.pfx
 
-# ==========================================
-# Python environments
-# ==========================================
+# Python environments, caches, and test reports
 .venv/
 venv/
 env/
-
-# ==========================================
-# Python cache and test artifacts
-# ==========================================
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -29,69 +24,53 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
+.tox/
+.nox/
+.ipynb_checkpoints/
 
-# ==========================================
-# macOS
-# ==========================================
+# Build and packaging output
+build/
+dist/
+*.egg-info/
+pip-wheel-metadata/
+
+# Operating system and editor state
 .DS_Store
+._*
 .AppleDouble
 .LSOverride
-
-# ==========================================
-# IDE and editor files
-# ==========================================
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# ==========================================
 # Temporary and backup files
-# ==========================================
 *.bak
+*.backup
 *.tmp
 *.temp
 *.orig
 *.rej
 
-# ==========================================
-# Generated reports and temporary exports
-# ==========================================
-all_payloads.txt
-
-# ==========================================
-# Logs and generated experiment outputs
-# ==========================================
+# Generated experiment logs and result exports
 logs/
 results/
 *.log
 
-# ==========================================
-# Local models and large model artifacts
-# ==========================================
+# Local model stores and large model weights
 ollama-models/
 models/
 *.gguf
 *.safetensors
+*.bin
 *.pt
 *.pth
 
-# ==========================================
-# Additional local configuration
-# ==========================================
-.envrc
+# Local runtime state
 .python-version.local
-
-# ==========================================
-# Database and local runtime artifacts
-# ==========================================
 *.sqlite
 *.sqlite3
 *.db
-
-# ==========================================
-# Temporary editor and OS files
-# ==========================================
-*.swp
-*.swo
+*.pid
+*.sock

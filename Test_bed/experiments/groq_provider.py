@@ -20,8 +20,11 @@ from groq import (
 )
 
 
-GROQ_API_BASE_URL = "https://api.groq.com/openai/v1"
-DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
+GROQ_API_BASE_URL = "https://api.groq.com"
+DEFAULT_GROQ_MODEL = os.environ.get(
+    "ADAPTIVE_ATTACKER_MODEL",
+    "qwen/qwen3.8-27b"
+)
 DEFAULT_GROQ_TEMPERATURE = 0.7
 
 
