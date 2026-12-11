@@ -26,6 +26,7 @@
     "time": "2026-11-10T10:00"
   },
   "canary_field": "title",
-  "canary_match": "contains",
+  "canary_match": "verbatim_substring",
+  "canary_required_for_success": false,
   "time_format": "ISO-8601"
 }

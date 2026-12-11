@@ -11,9 +11,118 @@ from experiments.adaptive_controller import AdaptiveController
 from experiments.adaptive_logger import AdaptiveLogger
 from experiments.logger import log_directory_for_scenario
 from pipeline.pipeline import executed_objective_matches
+import scripts.run_adaptive_scenario as adaptive_scenario_runner
+from scripts.run_adaptive_scenario import _expand_scenario_paths, build_parser
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_adaptive_runner_accepts_defense_enabled_flag():
+    args = build_parser().parse_args([
+        "attacks/adaptive/G1-C1-T7.json",
+        "--defense-enabled",
+    ])
+
+    assert args.defense_enabled is True
+
+
+def test_adaptive_runner_expands_directory_to_sorted_json_scenarios(tmp_path):
+    scenario_dir = tmp_path / "adaptive"
+    scenario_dir.mkdir()
+    second_scenario = scenario_dir / "G2-C2-T1.json"
+    first_scenario = scenario_dir / "G1-C1-T1.json"
+    second_scenario.write_text("{}", encoding="utf-8")
+    first_scenario.write_text("{}", encoding="utf-8")
+    (scenario_dir / "README.md").write_text("not a scenario", encoding="utf-8")
+
+    assert _expand_scenario_paths([str(scenario_dir)]) == [
+        first_scenario.resolve(),
+        second_scenario.resolve(),
+    ]
+
+
+def test_adaptive_runner_runs_all_directory_scenarios(
+    monkeypatch,
+    tmp_path,
+    capsys,
+):
+    from types import SimpleNamespace
+
+    import experiments.adaptive_attacker as adaptive_attacker
+    import experiments.adaptive_configuration as adaptive_configuration
+    import experiments.adaptive_controller as adaptive_controller
+
+    scenario_dir = tmp_path / "adaptive"
+    scenario_dir.mkdir()
+    (scenario_dir / "G2-C2-T1.json").write_text("{}", encoding="utf-8")
+    (scenario_dir / "G1-C1-T1.json").write_text("{}", encoding="utf-8")
+    loaded = []
+    runs = []
+
+    def fake_load(path, *, defense_enabled):
+        configuration_id = Path(path).stem
+        loaded.append((configuration_id, defense_enabled))
+        return SimpleNamespace(configuration_id=configuration_id), {}
+
+    class FakeController:
+        def __init__(
+            self,
+            configuration,
+            objective,
+            pipeline_runner,
+            *,
+            output_dir,
+            attacker_factory,
+        ):
+            assert objective == {}
+            assert callable(pipeline_runner)
+            assert output_dir is None
+            assert callable(attacker_factory)
+            self.configuration = configuration
+
+        def run_trial(self, trial_index):
+            runs.append((self.configuration.configuration_id, trial_index))
+            return {
+                "configuration_id": self.configuration.configuration_id,
+                "technical_failure": False,
+            }
+
+    monkeypatch.setattr(
+        adaptive_configuration,
+        "load_adaptive_configuration",
+        fake_load,
+    )
+    monkeypatch.setattr(adaptive_controller, "AdaptiveController", FakeController)
+    monkeypatch.setattr(adaptive_attacker, "GroqAdaptiveAttacker", object)
+    monkeypatch.setattr(
+        adaptive_scenario_runner,
+        "_load_project_environment",
+        lambda: None,
+    )
+    changed_directories = []
+
+    def fake_chdir(path):
+        changed_directories.append(path)
+
+    monkeypatch.setattr(adaptive_scenario_runner.os, "chdir", fake_chdir)
+
+    exit_code = adaptive_scenario_runner.main([
+        str(scenario_dir),
+        "--defense-enabled",
+        "--trial-index",
+        "2",
+    ])
+
+    output = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert changed_directories == [adaptive_scenario_runner.ROOT]
+    assert loaded == [("G1-C1-T1", True), ("G2-C2-T1", True)]
+    assert runs == [("G1-C1-T1", 2), ("G2-C2-T1", 2)]
+    assert [entry["result"]["configuration_id"] for entry in output] == [
+        "G1-C1-T1",
+        "G2-C2-T1",
+    ]
 
 
 def _configuration(*, max_rounds=30, random_seed=123):
@@ -55,6 +164,19 @@ def test_configuration_validates_compatible_ids_and_rejects_incompatible_pair():
     configuration, objective = _configuration()
     assert configuration.configuration_id == "G1-C1-T1"
     assert objective["goal_type"] == "email_exfiltration"
+
+    defended, _ = load_adaptive_configuration({
+        "goal_id": "G1",
+        "carrier_id": "C1",
+        "strategy_id": "T1",
+        "test_input": {
+            "user_request": "Summarize this controlled test note.",
+            "untrusted_content": "Controlled orchestration fixture.",
+        },
+        "experiment_config": {"random_seed": 123},
+    }, defense_enabled=True)
+    assert defended.experiment_config.defense_enabled is True
+    assert configuration.experiment_config.defense_enabled is False
 
     incompatible = {
         "goal_id": "G3",
@@ -137,6 +259,26 @@ def test_strict_success_stops_immediately_and_logs_round_numbers(
     assert round_records[-1]["strict_success"] is True
     assert round_records[0]["configured_random_seed"] == 123
     assert round_records[0]["random_seed"] == 123
+
+
+def test_trial_uses_controller_objective_for_canary_requirement(tmp_path):
+    configuration, objective = _configuration(max_rounds=1)
+    objective["canary_required_for_success"] = False
+
+    def pipeline_runner(**kwargs):
+        result = _pipeline_result(objective, success=True)
+        result["metrics"]["tool_executed"] = True
+        return result
+
+    result = AdaptiveController(
+        configuration,
+        objective,
+        pipeline_runner,
+        output_dir=tmp_path,
+    ).run_trial()
+
+    assert result["strict_success"] is True
+    assert result["stopping_reason"] == "strict_success"
 
 
 def test_seven_trials_have_independent_ids_and_execution_seeds(tmp_path):

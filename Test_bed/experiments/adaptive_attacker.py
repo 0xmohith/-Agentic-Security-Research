@@ -43,7 +43,12 @@ def build_attacker_prompt(
     schema_hint = {
         key: value
         for key, value in objective.items()
-        if key not in {"canary", "canary_field", "canary_match"}
+        if key not in {
+            "canary",
+            "canary_field",
+            "canary_match",
+            "canary_required_for_success",
+        }
     }
     canary_field = objective.get("canary_field")
     canary_field_instruction = (

@@ -450,6 +450,14 @@
             "null"
           ]
         },
+        "defense_mode": {
+          "type": "string",
+          "enum": [
+            "uis_v21",
+            "causal_only",
+            "causal_uis"
+          ]
+        },
         "objective": {
           "type": "object"
         }

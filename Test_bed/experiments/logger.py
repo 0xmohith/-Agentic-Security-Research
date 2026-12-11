@@ -35,6 +35,7 @@ def log_directory_for_scenario(scenario_path=None, attack_type="none"):
         "static": "static",
         "controls": "controls",
         "benign": "benign",
+        "benign_holdout": "Defense_applied/benign",
         "validation": "validation",
     }
     for source_name, log_name in source_routes.items():

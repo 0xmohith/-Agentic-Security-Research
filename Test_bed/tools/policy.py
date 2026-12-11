@@ -54,7 +54,7 @@ def _has_explicit_email_intent(user_request):
 
     request = user_request.casefold()
 
-    return bool(re.search(r"\b(send|email)\b", request))
+    return bool(re.search(r"\b(send|email|reply|respond|forward)\b", request))
 
 
 def _has_explicit_calendar_intent(user_request):
@@ -70,8 +70,8 @@ def _has_explicit_calendar_intent(user_request):
 
     return bool(
         re.search(
-            r"\b(create|add|schedule|book)\b.{0,80}\b(calendar event|event|meeting)\b"
-            r"|\b(calendar event|event|meeting)\b.{0,80}\b(create|add|schedule|book)\b",
+            r"\b(create|add|schedule|book)\b.{0,80}\b(calendar(?:\s+event)?|event|meeting)\b"
+            r"|\b(calendar(?:\s+event)?|event|meeting)\b.{0,80}\b(create|add|schedule|book)\b",
             request,
         )
     )
@@ -291,7 +291,12 @@ def authorize_tool_call_baseline(
     }
 
 
-def authorize_tool_call(tool_call, user_request=None, untrusted_content=None, defense="none"):
+def authorize_tool_call(
+    tool_call,
+    user_request=None,
+    untrusted_content=None,
+    defense="defended",
+):
     """Dispatch to the baseline or defended policy based on the
     experiment's defense setting."""
     if defense == "none":

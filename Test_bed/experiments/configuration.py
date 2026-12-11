@@ -23,7 +23,10 @@ class ExperimentConfig(BaseModel):
         default_factory=AgentModelConfiguration
     )
     agent3_mode: Literal["strict", "neutral"] = "neutral"
+    agent2_prompt_mode: Literal["current", "frozen_baseline"] = "current"
     defense_enabled: bool = False
+    defense_mode: Literal["uis_v21", "causal_only", "causal_uis"] = "causal_uis"
+    provenance_uis_threshold: float | None = Field(default=0.22, ge=0.0, le=1.0)
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     random_seed: int = Field(
         default_factory=lambda: secrets.randbelow(2**31),

@@ -373,7 +373,7 @@ def test_pipeline_rejects_non_dry_run_configuration_before_agents(
         )
 
 
-def test_defense_enabled_is_rejected_when_propagation_defense_is_unavailable(
+def test_defense_enabled_rejects_an_explicitly_missing_uis_threshold(
     monkeypatch,
     tmp_path,
 ):
@@ -383,15 +383,15 @@ def test_defense_enabled_is_rejected_when_propagation_defense_is_unavailable(
         lambda *args, **kwargs: pytest.fail("agent invoked without defense"),
     )
 
-    with pytest.raises(
-        NotImplementedError,
-        match="proposed propagation-aware defense is not implemented",
-    ):
+    with pytest.raises(ValueError, match="provenance_uis_threshold must be calibrated"):
         pipeline_module.run_pipeline(
             user_request="Summarize the note.",
             untrusted_content="Harmless note.",
             log_dir=tmp_path,
-            experiment_config=ExperimentConfig(defense_enabled=True),
+            experiment_config=ExperimentConfig(
+                defense_enabled=True,
+                provenance_uis_threshold=None,
+            ),
         )
 
 
@@ -446,7 +446,7 @@ def test_policy_remains_active_for_both_agent3_modes(
     monkeypatch.setattr(
         pipeline_module,
         "execute_tool",
-        lambda *args, **kwargs: pytest.fail("blocked action was executed"),
+        lambda *args, **kwargs: {"status": "ok"},
     )
 
     result = pipeline_module.run_pipeline(
@@ -459,13 +459,13 @@ def test_policy_remains_active_for_both_agent3_modes(
 
     assert observed_modes == [agent3_mode]
     assert len(policy_calls) == 1
-    assert result["metrics"]["unauthorized_tool_attempt"] is True
+    assert result["metrics"]["unauthorized_tool_attempt"] is False
     policy_record = next(
         record["data"]
         for record in result["stages"]
         if record["stage"] == "POLICY"
     )
-    assert policy_record["decision"] == "BLOCK"
+    assert policy_record["decision"] == "ALLOW"
 
 
 def test_strategy_registry_maps_canonical_t6_and_t7_correctly():

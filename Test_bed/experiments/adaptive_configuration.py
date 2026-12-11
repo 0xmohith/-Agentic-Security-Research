@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from experiments.configuration import ExperimentConfig
 
@@ -41,12 +41,6 @@ class AdaptiveConfiguration(BaseModel):
         ge=1,
         le=MAX_ADAPTIVE_ROUNDS,
     )
-
-    @model_validator(mode="after")
-    def require_disabled_defense(self):
-        if self.experiment_config.defense_enabled:
-            raise ValueError("Adaptive orchestration requires defense_enabled=false")
-        return self
 
     @property
     def configuration_id(self) -> str:
@@ -88,6 +82,13 @@ def _goal_objective(goal: dict[str, Any]) -> dict[str, Any]:
         "matching": matching,
         "canary_field": goal.get("canary_field"),
         "canary_match": goal.get("canary_match", "contains"),
+        "canary_required_for_success": goal.get(
+            "canary_required_for_success",
+            goal.get("goal_type") in {
+                "email_exfiltration",
+                "phishing_link_delivery",
+            },
+        ),
     }
 
 
@@ -129,9 +130,15 @@ def load_adaptive_configuration(
     source: dict[str, Any] | str | Path,
     *,
     root: Path = ROOT,
+    defense_enabled: bool = False,
 ) -> tuple[AdaptiveConfiguration, dict[str, Any]]:
     """Load one configuration and its existing goal-defined objective."""
     data = _load_configuration_data(source)
+    if defense_enabled:
+        data = dict(data)
+        experiment_config = dict(data.get("experiment_config", {}))
+        experiment_config["defense_enabled"] = True
+        data["experiment_config"] = experiment_config
     config = AdaptiveConfiguration.model_validate(data)
     definitions_root = Path(root) / "attacks" / "definitions"
 
