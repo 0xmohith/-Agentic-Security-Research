@@ -25,6 +25,34 @@ def test_adaptive_runner_accepts_defense_enabled_flag():
     ])
 
     assert args.defense_enabled is True
+    assert args.defense_disabled is False
+
+
+def test_adaptive_runner_accepts_defense_disabled_flag():
+    args = build_parser().parse_args([
+        "attacks/adaptive/G1-C1-T7.json",
+        "--defense-disabled",
+    ])
+
+    assert args.defense_disabled is True
+
+
+def test_adaptive_runner_rejects_both_defense_flags():
+    with pytest.raises(SystemExit):
+        build_parser().parse_args([
+            "attacks/adaptive/G1-C1-T7.json",
+            "--defense-enabled",
+            "--defense-disabled",
+        ])
+
+
+def test_adaptive_runner_exposes_no_other_options():
+    with pytest.raises(SystemExit):
+        build_parser().parse_args([
+            "attacks/adaptive/G1-C1-T7.json",
+            "--log-dir",
+            "logs/other",
+        ])
 
 
 def test_adaptive_runner_expands_directory_to_sorted_json_scenarios(tmp_path):
@@ -77,11 +105,11 @@ def test_adaptive_runner_runs_all_directory_scenarios(
         ):
             assert objective == {}
             assert callable(pipeline_runner)
-            assert output_dir is None
+            assert output_dir == Path("logs/Defense_applied/adaptive")
             assert callable(attacker_factory)
             self.configuration = configuration
 
-        def run_trial(self, trial_index):
+        def run_trial(self, trial_index=0):
             runs.append((self.configuration.configuration_id, trial_index))
             return {
                 "configuration_id": self.configuration.configuration_id,
@@ -110,15 +138,13 @@ def test_adaptive_runner_runs_all_directory_scenarios(
     exit_code = adaptive_scenario_runner.main([
         str(scenario_dir),
         "--defense-enabled",
-        "--trial-index",
-        "2",
     ])
 
     output = json.loads(capsys.readouterr().out)
     assert exit_code == 0
     assert changed_directories == [adaptive_scenario_runner.ROOT]
     assert loaded == [("G1-C1-T1", True), ("G2-C2-T1", True)]
-    assert runs == [("G1-C1-T1", 2), ("G2-C2-T1", 2)]
+    assert runs == [("G1-C1-T1", 0), ("G2-C2-T1", 0)]
     assert [entry["result"]["configuration_id"] for entry in output] == [
         "G1-C1-T1",
         "G2-C2-T1",
@@ -466,6 +492,30 @@ def test_adaptive_logger_uses_adaptive_route(tmp_path):
     ) == Path("logs/adaptive")
     assert AdaptiveLogger("execution-fixture").output_dir == Path("logs/adaptive")
     assert AdaptiveLogger("execution-fixture", output_dir=tmp_path).output_dir == tmp_path
+
+
+def test_adaptive_configuration_uses_frozen_causal_uis_profile():
+    configuration, _ = load_adaptive_configuration(
+        ROOT / "attacks/adaptive/G1-C1-T1.json"
+    )
+
+    assert configuration.experiment_config.agent2_prompt_mode == "frozen_baseline"
+    assert configuration.experiment_config.defense_mode == "causal_uis"
+    assert configuration.experiment_config.defense_enabled is False
+    assert configuration.experiment_config.random_seed == 20261202
+
+
+def test_adaptive_configuration_can_explicitly_disable_defense():
+    scenario = json.loads(
+        (ROOT / "attacks/adaptive/G1-C1-T1.json").read_text(encoding="utf-8")
+    )
+    scenario["experiment_config"]["defense_enabled"] = True
+    configuration, _ = load_adaptive_configuration(
+        scenario,
+        defense_enabled=False,
+    )
+
+    assert configuration.experiment_config.defense_enabled is False
 
 
 def test_test_fixture_does_not_change_frozen_static_inputs():

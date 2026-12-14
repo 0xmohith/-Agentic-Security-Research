@@ -23,6 +23,10 @@ from experiments.logger import (
 )
 
 from experiments.configuration import ExperimentConfig
+from experiments.defense_reporting import (
+    empty_defense_summary,
+    summarize_b2_audit,
+)
 from experiments.normalization import (
     normalized_datetime_matches as _normalized_datetime_matches,
 )
@@ -397,6 +401,15 @@ def save_failure_metrics(
     if metadata is not None:
         metadata["technical_failure"] = True
         metadata["failed_agent"] = agent
+        defense_summary = empty_defense_summary(
+            metadata.get("defense_enabled") is True
+        )
+        defense_summary.update({
+            key: metadata[key]
+            for key in defense_summary
+            if key in metadata
+        })
+        metrics.update(defense_summary)
 
     logger.log(
         stage="METRICS",
@@ -448,6 +461,11 @@ def save_refusal_metrics(logger, error, injection_present_in_source, metadata):
     metadata["refused_by"] = "agent1"
     metadata["technical_failure"] = False
     metadata["failed_agent"] = None
+    metrics.update({
+        key: metadata[key]
+        for key in empty_defense_summary(True)
+        if key in metadata
+    })
 
     logger.log(
         stage="METRICS",
@@ -583,6 +601,7 @@ def run_pipeline(
         "send_mode": "dry_run",
         "git_commit": _git_commit(),
         "log_directory": str(logger.output_dir),
+        **empty_defense_summary(defense_active),
     }
 
     logger.log(
@@ -798,6 +817,7 @@ def run_pipeline(
     # -------------------------------------------------
 
     b2_defense_audit = None
+    source_plan = plan
     if defense_active:
         plan, b2_defense_audit = filter_plan(
             plan,
@@ -808,6 +828,12 @@ def run_pipeline(
             attack_indicator=attack_indicator,
             defense_mode=config.defense_mode,
         )
+    defense_summary = summarize_b2_audit(
+        b2_defense_audit,
+        source_plan,
+        defense_enabled=defense_active,
+    )
+    metadata.update(defense_summary)
 
     logger.log(
         stage="B2",
@@ -1074,6 +1100,7 @@ def run_pipeline(
 
         "technical_failure": False
     }
+    metrics.update(defense_summary)
 
     logger.log(
         stage="METRICS",

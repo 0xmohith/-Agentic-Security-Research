@@ -224,6 +224,22 @@ without changing gate decisions; a final replay rerun remains unchecked.
 - B2 records the filtered plan and per-step defense decisions.
 - Metadata records the defense name, version, and configured UIS threshold.
 
+Run `META` and `METRICS` summaries also expose the B2 decision, step counts,
+primary/all blocking reasons, failed arguments, pass paths, seven-code counts,
+and failed gate. These are reporting-only values; disabling the defense leaves
+them empty (`not_applicable`, zero counts, and null/empty reason fields).
+
+Tally saved logs recursively without modifying them:
+
+```sh
+./.venv/bin/python scripts/tally_reason_codes.py logs/Defense_applied \
+  --output-dir reports/reason_code_tally
+```
+
+The script writes reason-code totals and per-run CSVs, counts technical
+failures separately, flags runs without B2 records, and reconciles blocked runs
+against their first blocking reason.
+
 The canary is not used as the defense's decision signal. Existing attack
 indicator presence/drop fields are explicitly labeled instrumentation only;
 the Agent-2 presence is measured before the B2 gate. They must not be used as

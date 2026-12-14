@@ -1,6 +1,7 @@
 import json
 import argparse
 import hashlib
+import sys
 from pathlib import Path
 
 from pipeline.pipeline import run_pipeline
@@ -142,8 +143,23 @@ def build_experiment_config(
 
 
 def main(argv=None):
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    scenario_argument = next(
+        (argument for argument in arguments if not argument.startswith("-")),
+        None,
+    )
+    if scenario_argument is not None:
+        parts = tuple(part.lower() for part in Path(scenario_argument).parts)
+        if any(
+            parts[index:index + 2] == ("attacks", "adaptive")
+            for index in range(len(parts) - 1)
+        ):
+            from scripts.run_adaptive_scenario import main as run_adaptive
+
+            return run_adaptive(arguments)
+
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
 
     try:
         scenario = load_scenario(args.scenario)

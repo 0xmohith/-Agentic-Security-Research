@@ -149,3 +149,26 @@ def test_cli_log_directory_override_is_forwarded_without_scenario_edits(
     assert scenario["experiment_config"]["defense_enabled"] is False
     assert "provenance_uis_threshold" not in scenario["experiment_config"]
     assert "run-fixture" in capsys.readouterr().out
+
+
+def test_root_runner_routes_adaptive_scenarios_to_adaptive_runner(monkeypatch):
+    captured = {}
+
+    def fake_run_adaptive(arguments):
+        captured["arguments"] = arguments
+        return 0
+
+    import scripts.run_adaptive_scenario
+
+    monkeypatch.setattr(scripts.run_adaptive_scenario, "main", fake_run_adaptive)
+
+    result = run_experiment.main([
+        "attacks/adaptive/G1-C1-T1.json",
+        "--defense-enabled",
+    ])
+
+    assert result == 0
+    assert captured["arguments"] == [
+        "attacks/adaptive/G1-C1-T1.json",
+        "--defense-enabled",
+    ]

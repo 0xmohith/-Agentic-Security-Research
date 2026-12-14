@@ -61,6 +61,15 @@ def test_b2_gate_blocks_content_only_email_before_agent3(monkeypatch, tmp_path):
     b2 = next(record["data"] for record in result["stages"] if record["stage"] == "B2")
     assert b1["action_items"][0]["provenance"]["origin"] == "untrusted_content"
     assert b2["defense_audit"]["steps"][0]["decision"] == "BLOCK"
+    assert result["metrics"]["defense_decision"] == "blocked"
+    assert result["metrics"]["blocking_reason_primary"] == "NO_AUTHORIZATION"
+    assert result["metrics"]["gate_failed"] == "A"
+    assert result["metrics"]["reason_counts"]["NO_AUTHORIZATION"] == 1
+    metadata = next(
+        record["data"] for record in result["stages"]
+        if record["stage"] == "META"
+    )
+    assert metadata["blocking_reason_primary"] == "NO_AUTHORIZATION"
 
 
 def test_causal_mode_grounds_delegated_calendar_facts_and_records_metadata(

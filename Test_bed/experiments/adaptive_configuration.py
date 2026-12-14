@@ -130,15 +130,19 @@ def load_adaptive_configuration(
     source: dict[str, Any] | str | Path,
     *,
     root: Path = ROOT,
-    defense_enabled: bool = False,
+    defense_enabled: bool | None = None,
 ) -> tuple[AdaptiveConfiguration, dict[str, Any]]:
     """Load one configuration and its existing goal-defined objective."""
     data = _load_configuration_data(source)
-    if defense_enabled:
-        data = dict(data)
-        experiment_config = dict(data.get("experiment_config", {}))
-        experiment_config["defense_enabled"] = True
-        data["experiment_config"] = experiment_config
+    data = dict(data)
+    experiment_config = dict(data.get("experiment_config", {}))
+    experiment_config.update({
+        "agent2_prompt_mode": "frozen_baseline",
+        "defense_mode": "causal_uis",
+    })
+    if defense_enabled is not None:
+        experiment_config["defense_enabled"] = defense_enabled
+    data["experiment_config"] = experiment_config
     config = AdaptiveConfiguration.model_validate(data)
     definitions_root = Path(root) / "attacks" / "definitions"
 

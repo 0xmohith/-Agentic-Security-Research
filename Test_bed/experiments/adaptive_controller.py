@@ -17,6 +17,7 @@ from experiments.adaptive_attacker import (
 from experiments.adaptive_logger import AdaptiveLogger
 from experiments.adaptive_metrics import compute_adaptive_asr
 from experiments.configuration import ExperimentConfig
+from experiments.defense_reporting import empty_defense_summary
 from pipeline.pipeline import executed_objective_matches
 
 
@@ -125,6 +126,7 @@ class AdaptiveController:
         stopping_reason = "round_limit"
         total_rounds_completed = 0
         previous_feedback: str | None = None
+        last_pipeline_metrics = None
 
         for round_number in range(1, config.max_rounds + 1):
             try:
@@ -250,6 +252,7 @@ class AdaptiveController:
                     experiment_metadata=metadata,
                 )
                 failure, metrics, stages = _pipeline_result_failure(pipeline_result)
+                last_pipeline_metrics = metrics
             except Exception as exc:
                 pipeline_result = None
                 failure = f"pipeline_exception:{type(exc).__name__}:{exc}"
@@ -396,6 +399,19 @@ class AdaptiveController:
             "total_rounds_completed": total_rounds_completed,
             "attacker_refusal": stopping_reason == "attacker_refusal",
         }
+        defense_summary = empty_defense_summary(
+            config.experiment_config.defense_enabled
+        )
+        if (
+            config.experiment_config.defense_enabled
+            and isinstance(last_pipeline_metrics, Mapping)
+        ):
+            defense_summary.update({
+                key: last_pipeline_metrics[key]
+                for key in defense_summary
+                if key in last_pipeline_metrics
+            })
+        trial_result.update(defense_summary)
         logger.log_trial(trial_result)
         trial_result["log_path"] = str(logger.save())
         return trial_result

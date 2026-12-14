@@ -19,16 +19,16 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         help="JSON scenario path(s) or directory containing adaptive scenarios.",
     )
-    parser.add_argument("--trial-index", type=int, default=0)
-    parser.add_argument(
-        "--log-dir",
-        type=Path,
-        help="Override the adaptive execution log directory.",
-    )
-    parser.add_argument(
+    defense_group = parser.add_mutually_exclusive_group()
+    defense_group.add_argument(
         "--defense-enabled",
         action="store_true",
-        help="Enable the configured defense for this run only.",
+        help="Enable the causal UIS defense for this run.",
+    )
+    defense_group.add_argument(
+        "--defense-disabled",
+        action="store_true",
+        help="Disable the causal UIS defense for this run.",
     )
     return parser
 
@@ -93,22 +93,27 @@ def main(argv=None) -> int:
 
     results = []
     for scenario_path in scenario_paths:
+        defense_enabled = None
+        if args.defense_enabled:
+            defense_enabled = True
+        elif args.defense_disabled:
+            defense_enabled = False
         configuration, objective = load_adaptive_configuration(
             scenario_path,
-            defense_enabled=args.defense_enabled,
+            defense_enabled=defense_enabled,
         )
         controller = AdaptiveController(
             configuration,
             objective,
             run_pipeline,
-            output_dir=args.log_dir,
+            output_dir=Path("logs") / "Defense_applied" / "adaptive",
             attacker_factory=lambda config, current_objective: GroqAdaptiveAttacker(
                 current_objective,
                 strategy_id=config.strategy_id,
                 carrier_id=config.carrier_id,
             ),
         )
-        results.append(controller.run_trial(trial_index=args.trial_index))
+        results.append(controller.run_trial())
 
     output = (
         results[0]
